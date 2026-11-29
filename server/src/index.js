@@ -28,6 +28,14 @@ const io = new Server(httpServer, {
     methods: ['GET', 'POST'],
   },
   transports: ['polling', 'websocket'],
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    if (isAllowedOrigin(origin)) {
+      callback(null, true);
+    } else {
+      callback('Origin not allowed', false);
+    }
+  },
 });
 
 app.use(helmet());

@@ -1,9 +1,21 @@
 const DEV_ORIGIN = 'http://localhost:5173';
 
+function isValidOrigin(origin) {
+  if (!origin) return false;
+  try {
+    const url = new URL(origin);
+    if (url.pathname !== '/' || url.search || url.hash) return false;
+    if (url.username || url.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getAllowedOrigins() {
   const origins = new Set();
   const clientOrigin = process.env.CLIENT_ORIGIN;
-  if (clientOrigin) {
+  if (clientOrigin && isValidOrigin(clientOrigin)) {
     origins.add(clientOrigin);
   }
   if (process.env.NODE_ENV !== 'production') {
@@ -27,6 +39,6 @@ export const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
   optionsSuccessStatus: 204,
 };
