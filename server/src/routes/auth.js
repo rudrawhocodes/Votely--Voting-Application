@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { protect } from '../middleware/auth.js';
+import { cookieOptions, clearCookieOptions } from '../config/cookies.js';
 
 const router = express.Router();
 
@@ -13,12 +14,24 @@ router.get('/me', protect, async (req, res) => {
 
 router.post('/register', async (req, res) => {
   try {
-    const user = await User.create(req.body);
+    const { name, email, password } = req.body || {};
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Name, email and password are required.' } });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 8 characters.' } });
+    }
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = await User.create({ name: String(name).trim(), email: normalizedEmail, password });
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '1d' });
-    res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
+    res.cookie('token', token, cookieOptions());
     res.status(201).json({ user: { id: user._id, email: user.email, name: user.name } });
   } catch (err) {
-    res.status(400).json({ message: err.code === 11000 ? "Email already registered" : err.message });
+    if (err && err.code === 11000) {
+      return res.status(409).json({ success: false, error: { code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this email already exists.' } });
+    }
+    console.error('Registration error:', err?.message);
+    res.status(400).json({ success: false, error: { code: 'REGISTRATION_FAILED', message: 'Registration failed. Please check your input.' } });
   }
 });
 
@@ -30,15 +43,16 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '1d' });
-    res.cookie('token', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production' });
+    res.cookie('token', token, cookieOptions());
     res.json({ message: 'Logged in' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Auth route error:', err?.message);
+    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again later.' } });
   }
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
+  res.clearCookie('token', clearCookieOptions());
   res.json({ success: true, message: 'Logged out' });
 });
 
@@ -55,7 +69,8 @@ router.post('/forgot-password', async (req, res) => {
     // Email sending would go here; return token in dev only
     res.json({ success: true, message: 'Reset token generated', resetToken: process.env.NODE_ENV !== 'production' ? token : undefined });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Auth route error:', err?.message);
+    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again later.' } });
   }
 });
 
@@ -71,7 +86,8 @@ router.post('/reset-password', async (req, res) => {
     await user.save();
     res.json({ success: true, message: 'Password reset successful' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Auth route error:', err?.message);
+    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again later.' } });
   }
 });
 
@@ -86,7 +102,11 @@ router.put('/me', protect, async (req, res) => {
     await user.save();
     res.json({ user: { id: user._id, email: user.email, name: user.name } });
   } catch (err) {
-    res.status(400).json({ message: err.code === 11000 ? 'Email already registered' : err.message });
+    if (err && err.code === 11000) {
+      return res.status(409).json({ success: false, error: { code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this email already exists.' } });
+    }
+    console.error('Profile update error:', err?.message);
+    res.status(400).json({ success: false, error: { code: 'UPDATE_FAILED', message: 'Update failed. Please check your input.' } });
   }
 });
 
@@ -94,10 +114,11 @@ router.put('/me', protect, async (req, res) => {
 router.delete('/me', protect, async (req, res) => {
   try {
     await User.deleteOne({ _id: req.user._id });
-    res.clearCookie('token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
+    res.clearCookie('token', clearCookieOptions());
     res.json({ success: true, message: 'Account deleted' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Auth route error:', err?.message);
+    res.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Something went wrong. Please try again later.' } });
   }
 });
 
