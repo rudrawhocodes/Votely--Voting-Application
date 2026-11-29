@@ -10,10 +10,12 @@ const inputField = "w-full px-4 py-3 rounded-xl bg-white border border-border te
 const card = "bg-surface rounded-2xl shadow-card border border-border/50 p-6 transition-colors duration-150";
 const cardHover = "card hover:shadow-elevated cursor-pointer";
 
+const API_BASE = (import.meta.env.VITE_API_URL || 'https://votely-voting-application.onrender.com').replace(/\/$/, '');
+
 let csrfTokenCache = null;
 async function getCsrfToken() {
   if (csrfTokenCache) return csrfTokenCache;
-  const res = await fetch('/api/csrf-token', { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/api/csrf-token`, { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to obtain CSRF token');
   const data = await res.json();
   csrfTokenCache = data.csrfToken;
@@ -27,13 +29,14 @@ const api = {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
       headers['X-CSRF-Token'] = await getCsrfToken();
     }
-    const res = await fetch(url, { ...options, credentials: 'include', headers });
+    const fullUrl = url.startsWith('http') ? url : `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+    const res = await fetch(fullUrl, { ...options, credentials: 'include', headers });
     if (res.status === 403) {
       // token may have rotated; retry once
       csrfTokenCache = null;
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
         headers['X-CSRF-Token'] = await getCsrfToken();
-        const retryRes = await fetch(url, { ...options, credentials: 'include', headers });
+        const retryRes = await fetch(fullUrl, { ...options, credentials: 'include', headers });
         if (!retryRes.ok) {
           const err = await retryRes.json().catch(() => ({}));
           throw new Error(err.message || 'API Error');
